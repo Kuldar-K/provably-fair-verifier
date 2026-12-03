@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""
+Provably Fair verifier and RTP simulator for HMAC-SHA256 Originals.
+
+Zero dependencies: standard library only. Python 3.8+.
+
+Supported game families
+-----------------------
+dice   roll in [0.00, 100.00] derived from the first 32 bits of the digest
+crash  crash point derived from the first 52 bits of the digest
+
+Both families share the same commit-reveal scheme:
+
+    digest = HMAC_SHA256(key = server_seed, message = "<client_seed>:<nonce>")
+
+The operator publishes a hash of the server seed before play, and the seed itself
+after the seed is rotated. Recomputing the digest with the published seed must
+reproduce every result in the session, in nonce order.
+
+Subcommands
+-----------
+  selftest   run the built-in deterministic vectors
+  dice       print one or more dice results for a seed pair
+  crash      print the crash point for a seed pair
+  verify     check a claimed result against the formula
+  sim        empirical RTP for a staking rule
+
+Examples
+--------
+  python3 verify.py selftest
+  python3 verify.py dice --server-seed demo --client-seed player-1 --nonce 1 --count 5
+  python3 verify.py crash --server-seed demo --client-seed player-1 --nonce 1 --edge 0.01
+  python3 verify.py verify --game dice --server-seed demo --client-seed player-1 \
+      --nonce 1 --claimed 59.10
+  python3 verify.py sim --game crash --edge 0.01 --target 2.0 --rounds 200000
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import hmac
+import json
+import random
+import sys
+
+TWO32 = 2 ** 32
+TWO52 = 2 ** 52
+DICE_LATTICE = 10001          # 0.00 .. 100.00 in steps of 0.01
+DEFAULT_EDGE = 0.01           # 1% house edge -> 99% RTP
+
+
+# --------------------------------------------------------------------------- core
+
+def digest_hex(server_seed: str, client_seed: str, nonce: int) -> str:
+    """HMAC-SHA256(server_seed, client_seed:nonce) as lowercase hex."""
+    message = f"{client_seed}:{nonce}".encode("utf-8")
+    return hmac.new(server_seed.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def dice_roll(digest: str) -> float:
+    """First 32 bits modulo 10001, scaled to two decimals.
+
+    roll = (int(digest[0:8], 16) mod 10001) / 100
+    """
+    return (int(digest[:8], 16) % DICE_LATTICE) / 100.0
+
+
+def crash_point(digest: str, edge: float = DEFAULT_EDGE) -> float:
+    """Crash point from the first 52 bits, with a survivorship curve P(crash >= t) = (1 - edge) / t.
+
+    h = int(digest[0:13], 16)          # 52 bits
+    u = h / 2**52                      # uniform in [0, 1)
+    crash = max(1.00, (1 - edge) / (1 - u))
+    """
+    if not 0.0 <= edge < 1.0:
+        raise ValueError("edge must be in [0, 1)")
+    h = int(digest[:13], 16)
+    u = h / TWO52
+    if u >= 1.0:
+        return 1.00
+    return max(1.00, (1.0 - edge) / (1.0 - u))
+
+
+def dice_from_pair(server_seed: str, client_seed: str, nonce: int) -> dict:
+    d = digest_hex(server_seed, client_seed, nonce)
+    return {"nonce": nonce, "digest": d, "roll": round(dice_roll(d), 2),
+            "bits_used": 32, "lattice": DICE_LATTICE}
+
+
+def crash_from_pair(server_seed: str, client_seed: str, nonce: int, edge: float) -> dict:
+    d = digest_hex(server_seed, client_seed, nonce)
+    return {"nonce": nonce, "digest": d, "crash": round(crash_point(d, edge), 2),
+            "bits_used": 52, "edge": edge}
+
+
+# --------------------------------------------------------------------------- simulator
+
+def simulate_dice(win_chance: float, edge: float, rounds: int, seed: int = 7) -> dict:
+    """Stake a unit every round, win (1 - edge) / win_chance when the roll lands under the chance."""
+    if not 0.0 < win_chance < 1.0:
+        raise ValueError("win chance must be strictly between 0 and 1")
+    multiplier = (1.0 - edge) / win_chance
+    rng = random.Random(seed)
+    returned = 0.0
+    wins = 0
+    stake = 1.0
+    for _ in range(rounds):
+        if rng.random() < win_chance:
+            wins += 1
+            returned += stake * multiplier
+    staked = stake * rounds
+    return {
+        "game": "dice", "rounds": rounds, "win_chance": win_chance,
+        "multiplier": round(multiplier, 6), "wins": wins,
+        "win_rate": round(wins / rounds, 6),
+        "staked": round(staked, 2), "returned": round(returned, 2),
+        "rtp": round(returned / staked, 6), "edge": edge,
+        "theoretical_rtp": round(1.0 - edge, 6),
+    }
+
+
+def simulate_crash(edge: float, target: float, rounds: int, seed: int = 7) -> dict:
+    """Auto cash out at `target`; the round pays `target` when the crash point reaches it."""
+    if target < 1.0:
+        raise ValueError("target must be 1.00 or higher")
+    if not 0.0 <= edge < 1.0:
+        raise ValueError("edge must be in [0, 1)")
+    rng = random.Random(seed)
+    returned = 0.0
+    wins = 0
+    stake = 1.0
+    for _ in range(rounds):
+        u = rng.random()
+        crash = max(1.0, (1.0 - edge) / (1.0 - u)) if u < 1.0 else 1.0
+        if crash >= target:
+            wins += 1
+            returned += stake * target
+    staked = stake * rounds
+    return {
+        "game": "crash", "rounds": rounds, "target": target,
+        "wins": wins, "win_rate": round(wins / rounds, 6),
+        "staked": round(staked, 2), "returned": round(returned, 2),
+        "rtp": round(returned / staked, 6), "edge": edge,
+        "theoretical_win_rate": round((1.0 - edge) / target, 6),
+        "theoretical_rtp": round(1.0 - edge, 6),
+    }
+
+
+# --------------------------------------------------------------------------- self test
+
+# Digest vectors were produced independently with:
+#   printf '<client_seed>:<nonce>' | openssl dgst -sha256 -hmac '<server_seed>'
+# so this file is checked against an implementation it does not share code with.
+VECTORS = [
+    ("cgb-demo-server-seed", "player-1", 1,
+     "ea6a35e15852de7f78fb34381e1314eb2afc98803c2dd9e0f4985cdf92885588", 59.10),
+    ("cgb-demo-server-seed", "player-1", 2,
+     "62cfdeea622cd8db9e5948ce5b3391da8ea1b6498d69c666df552bb7568639f6", 44.24),
+    ("second-test-seed", "player-1", 1,
+     "64a0250de00210242442dddf16e2c1536af89104028699aa248d457dddd220d0", 80.41),
+    ("seed-alpha", "alpha", 42,
+     "cd3133caa681e020f175c74dfb8473bffbc5d1974e12688ab18f6252f3900ae5", 95.82),
+]
+
+CRASH_VECTORS = [
+    ("cgb-demo-server-seed", "player-1", 1, 0.01, 11.74),
+    ("cgb-demo-server-seed", "player-1", 2, 0.01, 1.61),
+]
+
+
+def selftest() -> int:
+    failures = 0
+    print("digest and dice vectors")
+    for server_seed, client_seed, nonce, want_digest, want_roll in VECTORS:
+        got = dice_from_pair(server_seed, client_seed, nonce)
+        ok = got["digest"] == want_digest and abs(got["roll"] - want_roll) < 0.005
+        failures += 0 if ok else 1
+        print(f"  [{'ok' if ok else 'FAIL'}] nonce={nonce} digest={got['digest'][:16]}... "
+              f"roll={got['roll']:.2f} (want {want_roll:.2f})")
+
+    print("crash vectors (1% edge)")
+    for server_seed, client_seed, nonce, edge, want in CRASH_VECTORS:
+        got = crash_from_pair(server_seed, client_seed, nonce, edge)
+        ok = abs(got["crash"] - want) < 0.005
+        failures += 0 if ok else 1
+        print(f"  [{'ok' if ok else 'FAIL'}] nonce={nonce} crash={got['crash']:.2f} (want {want:.2f})")
+
+    print("simulator determinism and house edge")
+    a = simulate_dice(0.495, 0.01, 200000, seed=11)
+    b = simulate_dice(0.495, 0.01, 200000, seed=11)
+    same = a == b
+    failures += 0 if same else 1
+    print(f"  [{'ok' if same else 'FAIL'}] repeated run identical")
+    near = abs(a["rtp"] - 0.99) < 0.01
+    failures += 0 if near else 1
+    print(f"  [{'ok' if near else 'FAIL'}] dice rtp={a['rtp']:.4f} vs theoretical {a['theoretical_rtp']:.4f}")
+
+    c = simulate_crash(0.01, 2.0, 50000, seed=3)
+    near_crash = abs(c["rtp"] - 0.99) < 0.02
+    failures += 0 if near_crash else 1
+    print(f"  [{'ok' if near_crash else 'FAIL'}] crash rtp={c['rtp']:.4f} at target {c['target']:.2f}")
+
+    print()
+    if failures:
+        print(f"SELFTEST FAILED: {failures} check(s)")
+        return 1
+    print("SELFTEST PASSED: all vectors and simulator checks agree")
+    return 0
+
+
+# --------------------------------------------------------------------------- cli
+
+def emit(payload, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return
+    if isinstance(payload, list):
+        for row in payload:
+            print(format_row(row))
+    else:
+        print(format_row(payload))
+
+
+def format_row(row: dict) -> str:
+    parts = []
+    for key in ("nonce", "roll", "crash", "digest", "bits_used", "lattice", "edge",
+                "multiplier", "wins", "win_rate", "win_chance", "target", "staked",
+                "returned", "rtp", "theoretical_rtp", "theoretical_win_rate", "rounds",
+                "game"):
+        if key in row:
+            value = row[key]
+            parts.append(f"{key}={value:.2f}" if key in ("roll", "crash", "staked", "returned",
+                                                        "multiplier", "target")
+                         else f"{key}={value}")
+    extras = {k: v for k, v in row.items() if k not in parts}
+    return "  ".join(parts)
+
+
+def cmd_dice(args) -> int:
+    rows = [dice_from_pair(args.server_seed, args.client_seed, args.nonce + i)
+            for i in range(args.count)]
+    emit(rows if args.count > 1 else rows[0], args.json)
+    return 0
+
+
+def cmd_crash(args) -> int:
+    rows = [crash_from_pair(args.server_seed, args.client_seed, args.nonce + i, args.edge)
+            for i in range(args.count)]
+    emit(rows if args.count > 1 else rows[0], args.json)
+    return 0
+
+
+def cmd_verify(args) -> int:
+    if args.game == "dice":
+        got = dice_from_pair(args.server_seed, args.client_seed, args.nonce)
+        actual, claimed = got["roll"], args.claimed
+    else:
+        got = crash_from_pair(args.server_seed, args.client_seed, args.nonce, args.edge)
+        actual, claimed = got["crash"], args.claimed
+    match = abs(actual - claimed) < 0.005
+    result = {"game": args.game, "nonce": args.nonce, "digest": got["digest"],
+              "computed": actual, "claimed": claimed, "match": match}
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        print(f"game      {args.game}")
+        print(f"nonce     {args.nonce}")
+        print(f"digest    {got['digest']}")
+        print(f"computed  {actual:.2f}")
+        print(f"claimed   {claimed:.2f}")
+        print(f"result    {'MATCH' if match else 'MISMATCH'}")
+    return 0 if match else 2
+
+
+def cmd_sim(args) -> int:
+    if args.game == "dice":
+        win_chance = args.win_chance if args.win_chance is not None else (1.0 - args.edge) / args.multiplier
+        result = simulate_dice(win_chance, args.edge, args.rounds, args.seed)
+    else:
+        result = simulate_crash(args.edge, args.target, args.rounds, args.seed)
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        for key in ("game", "rounds", "win_chance", "multiplier", "target", "wins",
+                    "win_rate", "staked", "returned", "rtp", "theoretical_rtp"):
+            if key in result:
+                print(f"{key:<18}{result[key]}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="verify.py",
+        description="Verify HMAC-SHA256 provably fair rolls and estimate RTP.",
+        epilog="Formulas are documented in README.md.",
+    )
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("selftest", help="run deterministic vectors")
+
+    d = sub.add_parser("dice", help="compute dice rolls for a seed pair")
+    d.add_argument("--server-seed", required=True)
+    d.add_argument("--client-seed", required=True)
+    d.add_argument("--nonce", type=int, default=1)
+    d.add_argument("--count", type=int, default=1)
+    d.add_argument("--json", action="store_true")
+    d.set_defaults(func=cmd_dice)
+
+    c = sub.add_parser("crash", help="compute crash points for a seed pair")
+    c.add_argument("--server-seed", required=True)
+    c.add_argument("--client-seed", required=True)
+    c.add_argument("--nonce", type=int, default=1)
+    c.add_argument("--count", type=int, default=1)
+    c.add_argument("--edge", type=float, default=DEFAULT_EDGE)
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(func=cmd_crash)
+
+    v = sub.add_parser("verify", help="check a claimed result")
+    v.add_argument("--game", choices=("dice", "crash"), default="dice")
+    v.add_argument("--server-seed", required=True)
+    v.add_argument("--client-seed", required=True)
+    v.add_argument("--nonce", type=int, default=1)
+    v.add_argument("--claimed", type=float, required=True)
+    v.add_argument("--edge", type=float, default=DEFAULT_EDGE)
+    v.add_argument("--json", action="store_true")
+    v.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser("sim", help="empirical RTP for a staking rule")
+    s.add_argument("--game", choices=("dice", "crash"), default="dice")
+    s.add_argument("--edge", type=float, default=DEFAULT_EDGE)
+    s.add_argument("--rounds", type=int, default=100000)
+    s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--win-chance", type=float, default=None,
+                   help="dice: probability of a win, e.g. 0.49")
+    s.add_argument("--multiplier", type=float, default=2.0,
+                   help="dice: payout used when --win-chance is omitted")
+    s.add_argument("--target", type=float, default=2.0,
+                   help="crash: auto cash out multiplier")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_sim)
+
+    return p
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "selftest":
+        return selftest()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
