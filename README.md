@@ -61,13 +61,13 @@ With a 1% edge, cashing out at 2.00x wins 49.50% of rounds and returns 99% of tu
 python3 verify.py selftest
 
 # five dice results from one seed pair
-python3 verify.py dice --server-seed demo-seed --client-seed player-1 --nonce 1 --count 5
+python3 verify.py dice --server-seed cgb-demo-server-seed --client-seed player-1 --nonce 1 --count 5
 
 # the crash point for a single nonce, at a 1% edge
-python3 verify.py crash --server-seed demo-seed --client-seed player-1 --nonce 1 --edge 0.01
+python3 verify.py crash --server-seed cgb-demo-server-seed --client-seed player-1 --nonce 1 --edge 0.01
 
 # does a claimed result follow from the seeds?
-python3 verify.py verify --game dice --server-seed demo-seed --client-seed player-1 \
+python3 verify.py verify --game dice --server-seed cgb-demo-server-seed --client-seed player-1 \
   --nonce 1 --claimed 59.10
 
 # empirical RTP for a staking rule
