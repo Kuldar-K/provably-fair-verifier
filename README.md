@@ -1,5 +1,7 @@
 # provably-fair-verifier
 
+[![PyPI](https://img.shields.io/pypi/v/provably-fair-audit.svg)](https://pypi.org/project/provably-fair-audit/)
+
 Recompute HMAC-SHA256 provably fair results for dice and crash Originals, and price the house edge with a deterministic RTP simulator.
 
 - `verify.py`: zero-dependency Python 3 CLI (standard library only)
@@ -53,6 +55,18 @@ crash RTP = 1 - edge
 ```
 
 With a 1% edge, cashing out at 2.00x wins 49.50% of rounds and returns 99% of turnover.
+
+## Install
+
+```bash
+pip install provably-fair-audit
+provably-fair-audit selftest
+```
+
+The distribution is `provably-fair-audit`, the module it installs is `verify`, and the command on
+your `PATH` is `provably-fair-audit`. Python 3.8 or newer, standard library only, no network access.
+
+Running `python3 verify.py …` from a clone works identically with nothing installed.
 
 ## CLI
 
