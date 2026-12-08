@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "provably-fair-audit"
-version = "1.0.1"
-description = "Recompute HMAC-SHA256 provably fair results for dice and crash games, and price the house edge with a deterministic RTP simulator."
+version = "1.1.0"
+description = "Recompute HMAC-SHA256 provably fair results for dice, crash and limbo games, audit a whole session in batch, and test dice uniformity with a chi-squared statistic."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
@@ -15,6 +15,9 @@ keywords = [
     "hmac-sha256",
     "verification",
     "audit",
+    "limbo",
+    "batch",
+    "chi-squared",
     "rtp",
     "cli",
 ]
