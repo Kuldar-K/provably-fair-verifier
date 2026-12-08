@@ -101,6 +101,8 @@ nonce=1  roll=59.10  digest=ea6a35e15852de7f...  bits_used=32  lattice=10001
 
 `docs/index.html` is a single file: open it locally or serve it from GitHub Pages. It needs the Web Crypto API, which browsers expose over https and on localhost. It recomputes a range of nonces, compares a claimed value against the formula, and simulates RTP with a seeded PRNG so the same inputs always produce the same curve.
 
+Live browser demo (runs the PyPI package locally via Pyodide): https://huggingface.co/spaces/Kuldar-K/provably-fair-audit
+
 ## What a match proves
 
 A match proves the result follows from that seed pair and nonce. It does not prove the seed was fixed before the round. To close that gap, compare the hash the operator published up front with the hash of the revealed seed. If those agree, the round order is settled.
