@@ -1,4 +1,4 @@
-"""Tests for provably-fair-audit 1.1.0.
+"""Tests for provably-fair-audit 1.2.0.
 
 Covers the v1.0.1 surface unchanged, the new Limbo family, audit-batch
 (CSV/JSON/JSONL, clean and tampered), and the chi-squared stats command.

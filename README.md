@@ -164,11 +164,23 @@ python3 -m unittest discover -s tests
 
 It covers the v1.0.1 surface unchanged, Limbo vectors and edge handling, `audit-batch` across CSV/JSON/JSONL with clean and tampered rows, and the p-value against the known df=9 critical values plus uniform and deliberately biased samples.
 
+## Test vectors
+
+`vectors/test-vectors.json` and `vectors/test-vectors.csv` carry 25 deterministic
+dice, crash and limbo vectors with the same fields in both files:
+`server_seed_hash`, `server_seed`, `client_seed`, `nonce`, `game`, `expected_roll`,
+`algorithm`. For dice, `expected_roll` is the 0-100 roll; for crash and limbo it is
+the multiplier at the default 1% house edge. The `server_seed_hash` is SHA-256 of the
+server seed, so each vector also proves the published commitment matches the revealed
+seed. CI runs `tests/check_vectors.py` on every push and weekly schedule.
+
 ## License
 
 MIT. See `LICENSE`.
 
 ## Links
 
+- Browser verifier tool: https://cryptogambling.best/tools/provably-fair-verifier/
 - Originals RTP Lab: https://cryptogambling.best/tools/originals-rtp-lab/
+- Hugging Face Space (browser demo): https://huggingface.co/spaces/Kuldar-K/provably-fair-audit
 - How to check a licence before you deposit: https://cryptogambling.best/posts/curacao-cga-vs-anjouan-license-2027/

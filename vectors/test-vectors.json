@@ -1,0 +1,227 @@
+[
+  {
+    "server_seed_hash": "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74",
+    "server_seed": "cgb-demo-server-seed",
+    "client_seed": "player-1",
+    "nonce": 1,
+    "game": "dice",
+    "expected_roll": 59.1,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74",
+    "server_seed": "cgb-demo-server-seed",
+    "client_seed": "player-1",
+    "nonce": 2,
+    "game": "dice",
+    "expected_roll": 44.24,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74",
+    "server_seed": "cgb-demo-server-seed",
+    "client_seed": "player-1",
+    "nonce": 7,
+    "game": "dice",
+    "expected_roll": 74.48,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "83e1c445cdb0acd6329b8a5dacc3f2c09ac1801facc0399b17feec8d3486614c",
+    "server_seed": "vector-seed-alpha",
+    "client_seed": "client-a",
+    "nonce": 1,
+    "game": "dice",
+    "expected_roll": 59.69,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "83e1c445cdb0acd6329b8a5dacc3f2c09ac1801facc0399b17feec8d3486614c",
+    "server_seed": "vector-seed-alpha",
+    "client_seed": "client-a",
+    "nonce": 2,
+    "game": "dice",
+    "expected_roll": 1.15,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "83e1c445cdb0acd6329b8a5dacc3f2c09ac1801facc0399b17feec8d3486614c",
+    "server_seed": "vector-seed-alpha",
+    "client_seed": "client-a",
+    "nonce": 7,
+    "game": "dice",
+    "expected_roll": 69.71,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "034f1c703b2ea1a7494f673a38df3c9cc801affb541a750c69f0cadab33dccaf",
+    "server_seed": "audit-2026-server",
+    "client_seed": "seed-42",
+    "nonce": 1,
+    "game": "dice",
+    "expected_roll": 53.36,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "034f1c703b2ea1a7494f673a38df3c9cc801affb541a750c69f0cadab33dccaf",
+    "server_seed": "audit-2026-server",
+    "client_seed": "seed-42",
+    "nonce": 2,
+    "game": "dice",
+    "expected_roll": 40.75,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "034f1c703b2ea1a7494f673a38df3c9cc801affb541a750c69f0cadab33dccaf",
+    "server_seed": "audit-2026-server",
+    "client_seed": "seed-42",
+    "nonce": 7,
+    "game": "dice",
+    "expected_roll": 65.54,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "11154629114b61404cf776e2a4745881424d831b3b623263529eca03c3fa4db9",
+    "server_seed": "hmac-test-key",
+    "client_seed": "nonce-check",
+    "nonce": 1,
+    "game": "dice",
+    "expected_roll": 83.93,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "11154629114b61404cf776e2a4745881424d831b3b623263529eca03c3fa4db9",
+    "server_seed": "hmac-test-key",
+    "client_seed": "nonce-check",
+    "nonce": 2,
+    "game": "dice",
+    "expected_roll": 9.37,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "1bbecf7c93bd1bf65bf1d3e5e469cd098d0a2921f2acfe786ba572bf9518868c",
+    "server_seed": "fairness-demo",
+    "client_seed": "player-7",
+    "nonce": 1,
+    "game": "dice",
+    "expected_roll": 22.75,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "1bbecf7c93bd1bf65bf1d3e5e469cd098d0a2921f2acfe786ba572bf9518868c",
+    "server_seed": "fairness-demo",
+    "client_seed": "player-7",
+    "nonce": 2,
+    "game": "dice",
+    "expected_roll": 47.86,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits mod 10001 / 100"
+  },
+  {
+    "server_seed_hash": "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74",
+    "server_seed": "cgb-demo-server-seed",
+    "client_seed": "player-1",
+    "nonce": 1,
+    "game": "crash",
+    "expected_roll": 11.74,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 52 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74",
+    "server_seed": "cgb-demo-server-seed",
+    "client_seed": "player-1",
+    "nonce": 1,
+    "game": "limbo",
+    "expected_roll": 11.74,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74",
+    "server_seed": "cgb-demo-server-seed",
+    "client_seed": "player-1",
+    "nonce": 3,
+    "game": "crash",
+    "expected_roll": 1.1,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 52 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74",
+    "server_seed": "cgb-demo-server-seed",
+    "client_seed": "player-1",
+    "nonce": 3,
+    "game": "limbo",
+    "expected_roll": 1.1,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "83e1c445cdb0acd6329b8a5dacc3f2c09ac1801facc0399b17feec8d3486614c",
+    "server_seed": "vector-seed-alpha",
+    "client_seed": "client-a",
+    "nonce": 1,
+    "game": "crash",
+    "expected_roll": 2.64,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 52 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "83e1c445cdb0acd6329b8a5dacc3f2c09ac1801facc0399b17feec8d3486614c",
+    "server_seed": "vector-seed-alpha",
+    "client_seed": "client-a",
+    "nonce": 1,
+    "game": "limbo",
+    "expected_roll": 2.64,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "83e1c445cdb0acd6329b8a5dacc3f2c09ac1801facc0399b17feec8d3486614c",
+    "server_seed": "vector-seed-alpha",
+    "client_seed": "client-a",
+    "nonce": 3,
+    "game": "crash",
+    "expected_roll": 2.46,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 52 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "83e1c445cdb0acd6329b8a5dacc3f2c09ac1801facc0399b17feec8d3486614c",
+    "server_seed": "vector-seed-alpha",
+    "client_seed": "client-a",
+    "nonce": 3,
+    "game": "limbo",
+    "expected_roll": 2.46,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "034f1c703b2ea1a7494f673a38df3c9cc801affb541a750c69f0cadab33dccaf",
+    "server_seed": "audit-2026-server",
+    "client_seed": "seed-42",
+    "nonce": 1,
+    "game": "crash",
+    "expected_roll": 1.12,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 52 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "034f1c703b2ea1a7494f673a38df3c9cc801affb541a750c69f0cadab33dccaf",
+    "server_seed": "audit-2026-server",
+    "client_seed": "seed-42",
+    "nonce": 1,
+    "game": "limbo",
+    "expected_roll": 1.12,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "034f1c703b2ea1a7494f673a38df3c9cc801affb541a750c69f0cadab33dccaf",
+    "server_seed": "audit-2026-server",
+    "client_seed": "seed-42",
+    "nonce": 3,
+    "game": "crash",
+    "expected_roll": 1.79,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 52 bits -> max(1, 0.99/(1-u))"
+  },
+  {
+    "server_seed_hash": "034f1c703b2ea1a7494f673a38df3c9cc801affb541a750c69f0cadab33dccaf",
+    "server_seed": "audit-2026-server",
+    "client_seed": "seed-42",
+    "nonce": 3,
+    "game": "limbo",
+    "expected_roll": 1.79,
+    "algorithm": "HMAC-SHA256(server_seed, client_seed:nonce); first 32 bits -> max(1, 0.99/(1-u))"
+  }
+]
