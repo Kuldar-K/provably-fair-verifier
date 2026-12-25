@@ -1,5 +1,7 @@
 # provably-fair-verifier
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25626749.svg)](https://doi.org/10.5281/zenodo.25626749)
+
 [![PyPI](https://img.shields.io/pypi/v/provably-fair-audit.svg)](https://pypi.org/project/provably-fair-audit/)
 
 Recompute HMAC-SHA256 provably fair results for dice, crash and limbo Originals, verify a whole session in one pass, and audit dice uniformity with a chi-squared test.
@@ -184,3 +186,8 @@ MIT. See `LICENSE`.
 - Originals RTP Lab: https://cryptogambling.best/tools/originals-rtp-lab/
 - Hugging Face Space (browser demo): https://huggingface.co/spaces/Kuldar-K/provably-fair-audit
 - How to check a licence before you deposit: https://cryptogambling.best/posts/curacao-cga-vs-anjouan-license-2027/
+
+## Citation
+
+Archived on Zenodo: concept DOI (all versions) https://doi.org/10.5281/zenodo.25626749 — this release v1.2.1: https://doi.org/10.5281/zenodo.25626750
+Archived source snapshot on Software Heritage: `swh:1:snp:3a035ec457f2b6e770b5c9bfaa384db36e44a57f`
