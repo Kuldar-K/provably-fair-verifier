@@ -2,7 +2,7 @@
 
 > HMAC-SHA256 provably fair verification for dice, crash and limbo Originals: recompute a session from server seed, client seed and nonce, audit a batch of claims, and test dice uniformity with a chi-squared statistic. Standard-library Python, MIT licensed.
 
-The repository is named `provably-fair-verifier`; the PyPI distribution is `provably-fair-audit` and the module is `verify`. Digest is `HMAC_SHA256(key=server_seed, message="client_seed:nonce")`. Dice reads the first 32 bits and reduces modulo 10001 over a 0.01-step lattice; crash reads the first 52 bits and computes `max(1, (1-edge)/(1-u))`; limbo reads the first 32 bits with the same curve. The uniformity test uses ten decile bins with `df = 9`.
+The repository is named `provably-fair-verifier`; the PyPI distribution is `provably-fair-audit` and the module is `verify`. Digest is `HMAC_SHA256(key=server_seed, message="client_seed:nonce")`. Dice reads the first 32 bits and reduces modulo 10001 over a 0.01-step lattice; crash reads the first 52 bits and computes `max(1, (1-edge)/(1-u))`; limbo reads the first 32 bits with the same curve. The uniformity test uses ten decile bins with `df = 9`. The server-seed commitment is checked with SHA-256: `verify --server-seed-hash <hex>` compares `SHA-256(server_seed)` with the published hash and exits non-zero on mismatch; `audit-batch` verifies a `server_seed_hash` column automatically, reports verified/mismatched/missing counts, exits non-zero on any mismatch, and `--require-seed-hash` makes a missing column a failure.
 
 ## Docs
 
