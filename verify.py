@@ -16,7 +16,10 @@ All families share the same commit-reveal scheme:
 
 The operator publishes a hash of the server seed before play, and the seed itself
 after the seed is rotated. Recomputing the digest with the published seed must
-reproduce every result in the session, in nonce order.
+reproduce every result in the session, in nonce order. The commitment is checked
+with SHA-256: `seed_hash(server_seed)` is the hex digest to compare against the
+published hash, `verify --server-seed-hash` takes it on the command line, and
+`audit-batch` verifies a `server_seed_hash` column automatically.
 
 Subcommands
 -----------
@@ -79,6 +82,29 @@ def dice_roll(digest: str) -> float:
     roll = (int(digest[0:8], 16) mod 10001) / 100
     """
     return (int(digest[:8], 16) % DICE_LATTICE) / 100.0
+
+
+# ------------------------------------------------------------------- commitment
+
+def seed_hash(server_seed: str) -> str:
+    """SHA-256 of the server seed, lowercase hex: the commitment published before play."""
+    return hashlib.sha256(server_seed.encode("utf-8")).hexdigest()
+
+
+def _normalise_hash(value):
+    """Strip and lowercase a hex commitment; blank values mean "no commitment supplied"."""
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    return text or None
+
+
+def seed_hash_matches(server_seed: str, expected_hash: str) -> bool:
+    """Constant-time check that SHA-256(server_seed) equals the published commitment."""
+    expected = _normalise_hash(expected_hash)
+    if not expected:
+        return False
+    return hmac.compare_digest(seed_hash(server_seed), expected)
 
 
 def crash_point(digest: str, edge: float = DEFAULT_EDGE) -> float:
@@ -378,6 +404,7 @@ def _coerce_row(raw: dict, line=None) -> dict:
         "edge": _optional_float(row.get("edge"), "edge", line),
         "expected_outcome": _optional_float(row.get("expected_outcome"), "expected_outcome", line),
         "tolerance": _optional_float(row.get("tolerance"), "tolerance", line),
+        "server_seed_hash": _normalise_hash(row.get("server_seed_hash")),
         "line": line,
     }
 
@@ -419,12 +446,22 @@ def compute_outcome(server_seed: str, client_seed: str, nonce: int,
     raise ValueError("unknown game %r" % (game,))
 
 
-def verify_batch(rows, default_tolerance: float = 1e-9) -> dict:
-    """Compare every row's computed outcome against its claim (when one is present)."""
+def verify_batch(rows, default_tolerance: float = 1e-9, require_seed_hash: bool = False) -> dict:
+    """Compare every row's computed outcome against its claim (when one is present).
+
+    When a row carries a non-empty ``server_seed_hash``, SHA-256(server_seed) is
+    compared with it as well; a disagreement fails the batch just like an outcome
+    mismatch. Rows without the field are counted as missing (and fail the batch
+    when ``require_seed_hash`` is true).
+    """
     results = []
     matched = 0
     unchecked = 0
     mismatched = []
+    hash_checked = 0
+    hash_verified = 0
+    hash_mismatched = []
+    hash_missing = 0
     for index, row in enumerate(rows):
         actual = compute_outcome(row["server_seed"], row["client_seed"], row["nonce"],
                                  row["game"], row["edge"])
@@ -442,7 +479,22 @@ def verify_batch(rows, default_tolerance: float = 1e-9) -> dict:
             else:
                 status = "mismatch"
                 mismatched.append(index)
-        results.append({
+
+        expected_hash = row.get("server_seed_hash")
+        actual_hash = None
+        hash_ok = None
+        if expected_hash:
+            actual_hash = seed_hash(row["server_seed"])
+            hash_ok = hmac.compare_digest(actual_hash, expected_hash)
+            hash_checked += 1
+            if hash_ok:
+                hash_verified += 1
+            else:
+                hash_mismatched.append(index)
+        else:
+            hash_missing += 1
+
+        entry = {
             "row": index + 1,
             "line": row["line"],
             "game": row["game"],
@@ -452,7 +504,12 @@ def verify_batch(rows, default_tolerance: float = 1e-9) -> dict:
             "delta": None if delta is None else round(delta, 12),
             "tolerance": tolerance,
             "status": status,
-        })
+            "seed_hash_match": hash_ok,
+        }
+        if expected_hash:
+            entry["seed_hash_expected"] = expected_hash
+            entry["seed_hash_computed"] = actual_hash
+        results.append(entry)
     return {
         "total": len(rows),
         "matched": matched,
@@ -461,6 +518,13 @@ def verify_batch(rows, default_tolerance: float = 1e-9) -> dict:
         "mismatch_rows": [i + 1 for i in mismatched],
         "mismatch_indices": mismatched,
         "default_tolerance": default_tolerance,
+        "seed_hash_checked": hash_checked,
+        "seed_hash_verified": hash_verified,
+        "seed_hash_mismatched": len(hash_mismatched),
+        "seed_hash_mismatch_rows": [i + 1 for i in hash_mismatched],
+        "seed_hash_mismatch_indices": hash_mismatched,
+        "seed_hash_missing": hash_missing,
+        "require_seed_hash": bool(require_seed_hash),
         "rows": results,
     }
 
@@ -608,8 +672,21 @@ def cmd_verify(args) -> int:
         got = limbo_from_pair(args.server_seed, args.client_seed, args.nonce, args.edge)
         actual, claimed = got["limbo"], args.claimed
     match = abs(actual - claimed) < 0.005
+
+    expected_hash = _normalise_hash(getattr(args, "server_seed_hash", None))
+    computed_hash = seed_hash(args.server_seed)
+    hash_match = None
+    if expected_hash:
+        hash_match = hmac.compare_digest(computed_hash, expected_hash)
+
     result = {"game": args.game, "nonce": args.nonce, "digest": got["digest"],
-              "computed": actual, "claimed": claimed, "match": match}
+              "computed": actual, "claimed": claimed, "match": match,
+              "server_seed_hash": computed_hash}
+    if expected_hash:
+        result["seed_hash_expected"] = expected_hash
+        result["seed_hash_match"] = hash_match
+
+    ok = match and hash_match is not False
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
@@ -618,8 +695,15 @@ def cmd_verify(args) -> int:
         print(f"digest    {got['digest']}")
         print(f"computed  {actual:.2f}")
         print(f"claimed   {claimed:.2f}")
-        print(f"result    {'MATCH' if match else 'MISMATCH'}")
-    return 0 if match else 2
+        if expected_hash:
+            print(f"seed_hash {computed_hash}")
+            print(f"expected  {expected_hash}")
+            print(f"hash      {'MATCH' if hash_match else 'MISMATCH'}")
+        print(f"result    {'MATCH' if ok else 'MISMATCH'}")
+    if hash_match is False:
+        print("error: server seed hash mismatch — SHA-256(server_seed) is %s, expected %s"
+              % (computed_hash, expected_hash), file=sys.stderr)
+    return 0 if ok else 2
 
 
 def cmd_sim(args) -> int:
@@ -644,7 +728,11 @@ def cmd_audit_batch(args) -> int:
     except (OSError, ValueError) as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 2
-    report = verify_batch(rows, args.tolerance)
+    report = verify_batch(rows, args.tolerance,
+                          require_seed_hash=getattr(args, "require_seed_hash", False))
+    hash_failed = (report["seed_hash_mismatched"] > 0
+                   or (report["require_seed_hash"] and report["seed_hash_missing"] > 0))
+    failed = bool(report["mismatched"] or hash_failed)
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
@@ -653,17 +741,36 @@ def cmd_audit_batch(args) -> int:
         print("mismatched  %d" % report["mismatched"])
         print("unchecked   %d" % report["unchecked"])
         print("tolerance   %g" % report["default_tolerance"])
+        print("seed hashes %d verified, %d mismatched, %d missing"
+              % (report["seed_hash_verified"], report["seed_hash_mismatched"],
+                 report["seed_hash_missing"]))
         for row in report["rows"]:
             if row["status"] == "mismatch":
                 print("  mismatch  row %d  line %s  %s nonce=%d  computed=%.2f  expected=%.2f  delta=%+.2f"
                       % (row["row"], row["line"], row["game"], row["nonce"],
                          row["computed"], row["expected"], row["delta"]))
-        if report["mismatched"]:
-            print("RESULT      FAIL — %d of %d row(s) disagree with the formula"
-                  % (report["mismatched"], report["total"]))
+        for row in report["rows"]:
+            if row["seed_hash_match"] is False:
+                print("  hash mismatch  row %d  line %s  expected=%s  computed=%s"
+                      % (row["row"], row["line"], row["seed_hash_expected"],
+                         row["seed_hash_computed"]))
+        if report["mismatched"] or report["seed_hash_mismatched"]:
+            reasons = []
+            if report["mismatched"]:
+                reasons.append("%d of %d row(s) disagree with the formula"
+                               % (report["mismatched"], report["total"]))
+            if report["seed_hash_mismatched"]:
+                reasons.append("%d seed hash(es) do not match SHA-256(server_seed)"
+                               % report["seed_hash_mismatched"])
+            print("RESULT      FAIL — " + "; ".join(reasons))
+        elif report["require_seed_hash"] and report["seed_hash_missing"]:
+            print("RESULT      FAIL — %d row(s) have no server_seed_hash and --require-seed-hash was given"
+                  % report["seed_hash_missing"])
+        elif report["seed_hash_verified"]:
+            print("RESULT      PASS — every checked row matches the formula and every server seed hash matches")
         else:
             print("RESULT      PASS — every checked row matches the formula")
-    return 1 if report["mismatched"] else 0
+    return 1 if failed else 0
 
 
 def cmd_stats(args) -> int:
@@ -766,6 +873,8 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--nonce", type=int, default=1)
     v.add_argument("--claimed", type=float, required=True)
     v.add_argument("--edge", type=float, default=DEFAULT_EDGE)
+    v.add_argument("--server-seed-hash", default=None,
+                   help="expected SHA-256 hex digest of the server seed (the published commitment)")
     v.add_argument("--json", action="store_true")
     v.set_defaults(func=cmd_verify)
 
@@ -787,6 +896,8 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("path", help="batch file, or - for stdin")
     b.add_argument("--tolerance", type=float, default=1e-9,
                    help="default absolute tolerance when a row has no tolerance column")
+    b.add_argument("--require-seed-hash", action="store_true",
+                   help="fail when a row has no server_seed_hash, instead of only counting it as missing")
     b.add_argument("--json", action="store_true")
     b.set_defaults(func=cmd_audit_batch)
 
