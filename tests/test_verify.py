@@ -304,5 +304,156 @@ class Stats(unittest.TestCase):
             self.assertIn("either", err)
 
 
+class SeedHashCommitment(unittest.TestCase):
+    """SHA-256 server-seed commitment checks: single-round and batch."""
+
+    DEMO_SEED = "cgb-demo-server-seed"
+    DEMO_HASH = "3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74"
+    BAD_HASH = "0" * 64
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def write(self, name, text):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return path
+
+    def test_seed_hash_of_demo_seed(self):
+        self.assertEqual(verify.seed_hash(self.DEMO_SEED), self.DEMO_HASH)
+
+    def test_seed_hash_matches_helper(self):
+        self.assertTrue(verify.seed_hash_matches(self.DEMO_SEED, self.DEMO_HASH))
+        self.assertTrue(verify.seed_hash_matches(self.DEMO_SEED, self.DEMO_HASH.upper()))
+        self.assertFalse(verify.seed_hash_matches(self.DEMO_SEED, self.BAD_HASH))
+        self.assertFalse(verify.seed_hash_matches("other-seed", self.DEMO_HASH))
+        self.assertFalse(verify.seed_hash_matches(self.DEMO_SEED, ""))
+
+    def test_verify_cli_accepts_matching_hash(self):
+        code, out, err = run_cli(["verify", "--game", "dice", "--server-seed", self.DEMO_SEED,
+                                  "--client-seed", "player-1", "--nonce", "1",
+                                  "--claimed", "59.10", "--server-seed-hash", self.DEMO_HASH])
+        self.assertEqual(code, 0, err)
+        self.assertIn("hash      MATCH", out)
+        self.assertIn("MATCH", out)
+
+    def test_verify_cli_accepts_uppercase_hash(self):
+        code, _, err = run_cli(["verify", "--game", "dice", "--server-seed", self.DEMO_SEED,
+                                "--client-seed", "player-1", "--nonce", "1",
+                                "--claimed", "59.10", "--server-seed-hash", " " + self.DEMO_HASH.upper() + " "])
+        self.assertEqual(code, 0, err)
+
+    def test_verify_cli_rejects_tampered_hash(self):
+        code, out, err = run_cli(["verify", "--game", "dice", "--server-seed", self.DEMO_SEED,
+                                  "--client-seed", "player-1", "--nonce", "1",
+                                  "--claimed", "59.10", "--server-seed-hash", self.BAD_HASH])
+        self.assertEqual(code, 2)
+        self.assertIn("MISMATCH", out)
+        self.assertIn("server seed hash mismatch", err)
+
+    def test_verify_cli_json_reports_hash_fields(self):
+        code, out, _ = run_cli(["verify", "--game", "dice", "--server-seed", self.DEMO_SEED,
+                                "--client-seed", "player-1", "--nonce", "1",
+                                "--claimed", "59.10", "--server-seed-hash", self.DEMO_HASH,
+                                "--json"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["seed_hash_match"])
+        self.assertEqual(payload["seed_hash_expected"], self.DEMO_HASH)
+        self.assertEqual(payload["server_seed_hash"], self.DEMO_HASH)
+
+    def test_audit_batch_verifies_matching_hash_column(self):
+        path = self.write("hashes.csv",
+                          "server_seed_hash,server_seed,client_seed,nonce,game,expected_outcome\n"
+                          f"{self.DEMO_HASH},cgb-demo-server-seed,player-1,1,dice,59.10\n"
+                          f"{self.DEMO_HASH},cgb-demo-server-seed,player-1,2,dice,44.24\n")
+        code, out, _ = run_cli(["audit-batch", path, "--json"])
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["seed_hash_checked"], 2)
+        self.assertEqual(report["seed_hash_verified"], 2)
+        self.assertEqual(report["seed_hash_mismatched"], 0)
+        self.assertEqual(report["seed_hash_missing"], 0)
+        self.assertTrue(all(row["seed_hash_match"] for row in report["rows"]))
+
+    def test_audit_batch_rejects_mismatched_hash(self):
+        path = self.write("bad-hash.csv",
+                          "server_seed_hash,server_seed,client_seed,nonce,game,expected_outcome\n"
+                          f"{self.DEMO_HASH},cgb-demo-server-seed,player-1,1,dice,59.10\n"
+                          f"{self.BAD_HASH},cgb-demo-server-seed,player-1,2,dice,44.24\n")
+        code, out, _ = run_cli(["audit-batch", path, "--json"])
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        self.assertEqual(report["matched"], 2)
+        self.assertEqual(report["mismatched"], 0)
+        self.assertEqual(report["seed_hash_mismatched"], 1)
+        self.assertEqual(report["seed_hash_mismatch_rows"], [2])
+        self.assertFalse(report["rows"][1]["seed_hash_match"])
+        self.assertTrue(report["rows"][0]["seed_hash_match"])
+
+    def test_audit_batch_text_reports_hash_failure(self):
+        path = self.write("bad-hash.csv",
+                          "server_seed_hash,server_seed,client_seed,nonce,game,expected_outcome\n"
+                          f"{self.BAD_HASH},cgb-demo-server-seed,player-1,1,dice,59.10\n")
+        code, out, _ = run_cli(["audit-batch", path])
+        self.assertEqual(code, 1)
+        self.assertIn("seed hashes 0 verified, 1 mismatched, 0 missing", out)
+        self.assertIn("hash mismatch  row 1", out)
+        self.assertIn("RESULT      FAIL", out)
+
+    def test_audit_batch_without_hash_column_passes_unchanged(self):
+        path = self.write("no-hashes.csv",
+                          "server_seed,client_seed,nonce,game,expected_outcome\n"
+                          "cgb-demo-server-seed,player-1,1,dice,59.10\n")
+        code, out, _ = run_cli(["audit-batch", path, "--json"])
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["matched"], 1)
+        self.assertEqual(report["seed_hash_checked"], 0)
+        self.assertEqual(report["seed_hash_verified"], 0)
+        self.assertEqual(report["seed_hash_missing"], 1)
+        self.assertIsNone(report["rows"][0]["seed_hash_match"])
+
+    def test_audit_batch_require_seed_hash_fails_when_missing(self):
+        path = self.write("no-hashes.csv",
+                          "server_seed,client_seed,nonce,game,expected_outcome\n"
+                          "cgb-demo-server-seed,player-1,1,dice,59.10\n")
+        code, out, _ = run_cli(["audit-batch", path, "--require-seed-hash", "--json"])
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        self.assertTrue(report["require_seed_hash"])
+        self.assertEqual(report["seed_hash_missing"], 1)
+
+    def test_audit_batch_require_seed_hash_passes_with_column(self):
+        path = self.write("hashes.csv",
+                          "server_seed_hash,server_seed,client_seed,nonce,game,expected_outcome\n"
+                          f"{self.DEMO_HASH},cgb-demo-server-seed,player-1,1,dice,59.10\n")
+        code, out, _ = run_cli(["audit-batch", path, "--require-seed-hash", "--json"])
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["seed_hash_verified"], 1)
+
+    def test_audit_batch_accepts_hash_in_json_rows(self):
+        rows = [{"server_seed": "cgb-demo-server-seed", "client_seed": "player-1", "nonce": 1,
+                 "game": "dice", "expected_outcome": 59.10, "server_seed_hash": self.DEMO_HASH}]
+        path = self.write("rows.json", json.dumps(rows))
+        code, out, _ = run_cli(["audit-batch", path, "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["seed_hash_verified"], 1)
+
+    def test_committed_vectors_pass_commitment_check(self):
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        vectors = os.path.join(repo_root, "vectors", "test-vectors.csv")
+        code, out, _ = run_cli(["audit-batch", vectors, "--require-seed-hash", "--json"])
+        self.assertEqual(code, 0)
+        report = json.loads(out)
+        self.assertEqual(report["total"], 25)
+        self.assertEqual(report["seed_hash_verified"], 25)
+        self.assertEqual(report["seed_hash_mismatched"], 0)
+        self.assertEqual(report["seed_hash_missing"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
