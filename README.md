@@ -1,5 +1,8 @@
 # provably-fair-verifier
 
+[![Docs](https://readthedocs.org/projects/provably-fair-verifier/badge/?version=latest)](https://provably-fair-verifier.readthedocs.io/en/latest/)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kuldar-K/provably-fair-verifier/blob/main/notebooks/demo.ipynb)
+
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25626749.svg)](https://doi.org/10.5281/zenodo.25626749)
 
 [![PyPI](https://img.shields.io/pypi/v/provably-fair-audit.svg)](https://pypi.org/project/provably-fair-audit/)
@@ -8,6 +11,9 @@ Recompute HMAC-SHA256 provably fair results for dice, crash and limbo Originals,
 
 - `verify.py`: zero-dependency Python 3 CLI (standard library only)
 - `docs/index.html`: the same maths in the browser, via the Web Crypto API, for GitHub Pages
+- `notebooks/demo.ipynb`: executed Colab notebook — 25 vector checks and a 10,000-roll uniformity histogram
+
+Documentation (MkDocs Material, source in `docs/*.md`): https://provably-fair-verifier.readthedocs.io/en/latest/
 
 Nothing phones home. The page has no external requests, no fonts, no analytics, and no dependencies.
 
