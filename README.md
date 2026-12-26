@@ -101,22 +101,24 @@ python3 verify.py crash --server-seed cgb-demo-server-seed --client-seed player-
 # the limbo multiplier for a single nonce, at a 1% edge
 python3 verify.py limbo --server-seed cgb-demo-server-seed --client-seed player-1 --nonce 1 --edge 0.01
 
-# does a claimed result follow from the seeds?
+# does a claimed result follow from the seeds, and does the revealed seed
+# match the SHA-256 commitment the operator published before play?
 python3 verify.py verify --game dice --server-seed cgb-demo-server-seed --client-seed player-1 \
-  --nonce 1 --claimed 59.10
+  --nonce 1 --claimed 59.10 \
+  --server-seed-hash 3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74
 
 # empirical RTP for a staking rule
 python3 verify.py sim --game dice --win-chance 0.49 --rounds 200000
 python3 verify.py sim --game crash --target 2.0 --edge 0.01 --rounds 200000
 
-# verify every claim in a session file
+# verify every claim in a session file (a server_seed_hash column is checked automatically)
 python3 verify.py audit-batch session.csv --json
 
 # chi-squared uniformity audit over ten decile bins
 python3 verify.py stats --server-seed cgb-demo-server-seed --client-seed player-1 --count 10000
 ```
 
-`verify` exits `0` on a match and `2` on a mismatch, so it drops straight into a shell conditional. Every subcommand accepts `--json` for machine-readable output.
+`verify` exits `0` on a match and `2` on a mismatch — including a server seed hash mismatch when `--server-seed-hash` is given — so it drops straight into a shell conditional. Every subcommand accepts `--json` for machine-readable output.
 
 Example output:
 
@@ -129,13 +131,13 @@ nonce=1  roll=59.10  digest=ea6a35e15852de7f...  bits_used=32  lattice=10001
 `audit-batch` reads a CSV, JSON array/object or JSONL file and recomputes every row locally:
 
 ```csv
-server_seed,client_seed,nonce,game,expected_outcome,tolerance
-cgb-demo-server-seed,player-1,1,dice,59.10,0.005
-cgb-demo-server-seed,player-1,1,limbo,11.74,0.005
-cgb-demo-server-seed,player-1,2,crash,1.61,0.005
+server_seed_hash,server_seed,client_seed,nonce,game,expected_outcome,tolerance
+3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74,cgb-demo-server-seed,player-1,1,dice,59.10,0.005
+3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74,cgb-demo-server-seed,player-1,1,limbo,11.74,0.005
+3cfac31a5087c94846427e92046e793adb2a6ea5cb51d338c129ce8e21e71c74,cgb-demo-server-seed,player-1,2,crash,1.61,0.005
 ```
 
-Only `server_seed`, `client_seed` and `nonce` are required. `game` defaults to `dice`; `expected_outcome` is optional, and rows without a claim are counted as unchecked rather than passing. `tolerance` is an absolute float per row, with `--tolerance` as the fallback. The command exits `0` when every checked row matches, `1` when any row disagrees, and `2` on malformed input.
+Only `server_seed`, `client_seed` and `nonce` are required. `game` defaults to `dice`; `expected_outcome` is optional, and rows without a claim are counted as unchecked rather than passing. `tolerance` is an absolute float per row, with `--tolerance` as the fallback. If a row carries a non-empty `server_seed_hash`, the batch also checks `SHA-256(server_seed)` against it and fails on any mismatch; `--require-seed-hash` makes a missing column a failure too. The command exits `0` when every checked row (and every supplied seed hash) matches, `1` when any row or hash disagrees, and `2` on malformed input.
 
 `--json` returns `total`, `matched`, `mismatched`, `unchecked`, `mismatch_rows` (1-based), `mismatch_indices` (0-based) and a per-row breakdown.
 
@@ -158,7 +160,7 @@ Live browser demo (runs the PyPI package locally via Pyodide): https://huggingfa
 
 ## What a match proves
 
-A match proves the result follows from that seed pair and nonce. It does not prove the seed was fixed before the round. To close that gap, compare the hash the operator published up front with the hash of the revealed seed. If those agree, the round order is settled.
+A match proves the result follows from that seed pair and nonce. It does not prove the seed was fixed before the round. That gap is what the commitment closes: the operator publishes `SHA-256(server_seed)` before play, and `verify --server-seed-hash <hex>` (or a `server_seed_hash` column in `audit-batch`) recomputes it from the revealed seed and refuses the claim if the two disagree. If they agree, the round order is settled for that seed.
 
 ## Tests
 
